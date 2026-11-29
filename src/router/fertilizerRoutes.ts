@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { fertilizerService } from '../service/FertilizerService.js';
+import { fertilizerCatalogService } from '../service/FertilizerCatalogService.js';
 import { IFertilizer } from '../model/Fertilizer.js';
 
 const router = Router();
@@ -38,6 +39,47 @@ router.patch('/:id/image', async (req, res) => {
       res.status(404).json({ error: error.message });
       return;
     }
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// 3. Store catalog & search endpoints (must be before /:id)
+router.get('/store', (req, res) => {
+  try {
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    const fertilizers = fertilizerCatalogService.getStoreCatalog(category);
+    res.status(200).json({ count: fertilizers.length, data: fertilizers });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get('/search', async (req, res) => {
+  try {
+    const parsedLimit =
+      typeof req.query.limit === 'string' && req.query.limit.trim() !== ''
+        ? Number(req.query.limit)
+        : undefined;
+
+    if (parsedLimit !== undefined && Number.isNaN(parsedLimit)) {
+      res.status(400).json({ error: 'limit must be a valid number' });
+      return;
+    }
+
+    const result = await fertilizerCatalogService.searchAvailableFertilizers({
+      cause: typeof req.query.cause === 'string' ? req.query.cause : undefined,
+      symptoms: typeof req.query.symptoms === 'string' ? req.query.symptoms : undefined,
+      plantName: typeof req.query.plantName === 'string' ? req.query.plantName : undefined,
+      diseaseName: typeof req.query.diseaseName === 'string' ? req.query.diseaseName : undefined,
+      diseaseType: typeof req.query.diseaseType === 'string' ? req.query.diseaseType : undefined,
+      deficiencyType: typeof req.query.deficiencyType === 'string' ? req.query.deficiencyType : undefined,
+      category: typeof req.query.category === 'string' ? req.query.category : undefined,
+      query: typeof req.query.query === 'string' ? req.query.query : undefined,
+      limit: parsedLimit,
+    });
+
+    res.status(200).json(result);
+  } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
 });

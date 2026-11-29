@@ -120,6 +120,14 @@ export class Runtime implements LeafDiseaseRuntime {
     }
 
     /**
+     * Updates the in-memory RAG details to stay synchronized with DB updates.
+     */
+    public setRagDetails(rag: { queries: string[]; context: string; retrievedAt: Date }) {
+        this.rag = rag;
+        this.updateActivity();
+    }
+
+    /**
      * Updates the last activity timestamp.
      */
     private updateActivity() {

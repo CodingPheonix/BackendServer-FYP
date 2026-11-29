@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Runtime } from '../runtime/Runtime.js';
 import { retrievalService } from '../service/RetrievalService.js';
+import { fertilizerCatalogService } from '../service/FertilizerCatalogService.js';
 
 const router = Router();
 
@@ -40,9 +41,14 @@ router.post('/execute', async (req: Request, res: Response) => {
                 let ragContext = '';
                 if (query) {
                     try {
-                        await retrievalService.processRetrieval(effectiveUserId, effectiveSessionId, query);
+                        const compressedContext = await retrievalService.processRetrieval(effectiveUserId, effectiveSessionId, query);
                         const updatedRuntime = await Runtime.getInstance(effectiveUserId, effectiveSessionId);
-                        ragContext = updatedRuntime.getRagDetails()?.context || '';
+                        updatedRuntime.setRagDetails({
+                            queries: [query],
+                            context: compressedContext,
+                            retrievedAt: new Date()
+                        });
+                        ragContext = compressedContext || updatedRuntime.getRagDetails()?.context || '';
                     } catch (err) {
                         console.error('Background RAG error:', err);
                     }
@@ -53,6 +59,23 @@ router.post('/execute', async (req: Request, res: Response) => {
                     query,
                     context: ragContext
                 };
+                break;
+            }
+            case 'search_fertilizers': {
+                const runtime = await Runtime.getInstance(effectiveUserId, effectiveSessionId);
+                const plantDetails = runtime.getPlantDetails();
+                result = await fertilizerCatalogService.searchAvailableFertilizers({
+                    cause: args?.cause,
+                    symptoms: args?.symptoms,
+                    plantName: args?.plantName || plantDetails?.cropName,
+                    diseaseName: args?.diseaseName || plantDetails?.diseaseName,
+                    diseaseId: plantDetails?.diseaseId,
+                    diseaseType: args?.diseaseType,
+                    deficiencyType: args?.deficiencyType,
+                    category: args?.category,
+                    query: args?.query,
+                    limit: args?.limit
+                });
                 break;
             }
             case 'fetch_past_sessions': {

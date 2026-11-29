@@ -1,4 +1,5 @@
 import { retrievalService } from "../service/RetrievalService.js";
+import { fertilizerCatalogService } from "../service/FertilizerCatalogService.js";
 import { Runtime } from "../runtime/Runtime.js";
 import { LiveAPIController } from "./LiveAPIController.js";
 import { chatService } from "../service/chatService.js";
@@ -63,6 +64,22 @@ export const geminiTools: Tool[] = [
                 }
             },
             {
+                name: "search_fertilizers",
+                description: "Researches available fertilizers in the PhytoScan Store catalog and fertilizer database for a given plant cause, disease, nutrient deficiency, symptoms, or category.",
+                parameters: {
+                    type: Type.OBJECT,
+                    properties: {
+                        cause: { type: Type.STRING, description: "Detected disease, deficiency, or suspected cause (e.g., Early Blight, Nitrogen deficiency, root stress)." },
+                        symptoms: { type: Type.STRING, description: "Observed plant symptoms reported by the grower (e.g., yellowing leaves, weak roots, stunted growth)." },
+                        plantName: { type: Type.STRING, description: "Plant or crop name." },
+                        category: { type: Type.STRING, description: "Optional store category filter: Organic Fertilizers, Liquid Fertilizers, Granular Fertilizers, Plant Boosters, Best Sellers, or All." },
+                        query: { type: Type.STRING, description: "Optional free-text search query for fertilizer attributes or benefits." },
+                        userId: { type: Type.STRING },
+                        sessionId: { type: Type.STRING }
+                    }
+                }
+            },
+            {
                 name: "fetch_past_sessions",
                 description: "Fetches past consultation sessions, previous suggestions, and dates for this plant and disease.",
                 parameters: {
@@ -124,6 +141,7 @@ export async function handleToolCall(toolCall: any, controller: LiveAPIControlle
             else if (name === "fetch_plant_disease") taskText = "Checking diseases";
             else if (name === "fetch_userId_sessionId") taskText = "Gathering credentials";
             else if (name === "perform_rag_search") taskText = "Initiating search";
+            else if (name === "search_fertilizers") taskText = "Checking available fertilizers";
 
             // send info to client
             controller.emitTaskUpdate(taskText);
@@ -161,25 +179,47 @@ export async function handleToolCall(toolCall: any, controller: LiveAPIControlle
                     if (query) {
                         (async () => {
                             try {
-                                await retrievalService.processRetrieval(userId, sessionId, query);
+                                const compressedContext = await retrievalService.processRetrieval(userId, sessionId, query);
 
                                 // Fetch updated runtime to ensure in-memory state is aligned
                                 const updatedRuntime = await Runtime.getInstance(userId, sessionId);
+                                updatedRuntime.setRagDetails({
+                                    queries: [query],
+                                    context: compressedContext,
+                                    retrievedAt: new Date()
+                                });
 
                                 // Log the RAG context into the chat history for UI display
-                                const ragContext = updatedRuntime.getRagDetails()?.context || "No context found.";
+                                const ragContext = compressedContext || updatedRuntime.getRagDetails()?.context || "No context found.";
                                 const ragMessageContent = `[RAG Retrieval Complete for "${query}"]\n\nContext:\n${ragContext}`;
                                 chatService.appendMessage(userId, sessionId, 'rag', ragMessageContent);
                                 controller.emitChatMessage('rag', ragMessageContent);
 
                                 // Trigger the text input to the model to act as a signal
-                                controller.sendTextInput(`[SYSTEM EVENT]: Background RAG retrieval is complete for the query "${query}". Please check the recent question asked in the conversation and the newly updated RAG context to provide your answer.`);
+                                controller.sendTextInput(`[SYSTEM EVENT]: Background RAG retrieval is complete for the query "${query}". Please check the recent question asked in the conversation and the newly updated RAG context, and call "search_fertilizers" to check available Store/database fertilizers before presenting the next steps.`);
                             } catch (err) {
                                 console.error("Background RAG error:", err);
                                 controller.sendTextInput(`[SYSTEM EVENT]: Background data fetch failed for query: "${query}". Please inform the user.`);
                             }
                         })();
                     }
+                    break;
+                }
+                case "search_fertilizers": {
+                    const runtime = await Runtime.getInstance(userId, sessionId);
+                    const plantDetails = runtime.getPlantDetails();
+                    result = await fertilizerCatalogService.searchAvailableFertilizers({
+                        cause: args?.cause,
+                        symptoms: args?.symptoms,
+                        plantName: args?.plantName || plantDetails?.cropName,
+                        diseaseName: args?.diseaseName || plantDetails?.diseaseName,
+                        diseaseId: plantDetails?.diseaseId,
+                        diseaseType: args?.diseaseType,
+                        deficiencyType: args?.deficiencyType,
+                        category: args?.category,
+                        query: args?.query,
+                        limit: args?.limit
+                    });
                     break;
                 }
                 case "fetch_past_sessions": {
