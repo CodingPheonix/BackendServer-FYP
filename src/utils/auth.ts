@@ -12,6 +12,13 @@ const client = new MongoClient(mongoUrl);
 // Better Auth connects to the primary database
 const db = client.db();
 
+const configuredOrigins = (process.env.FRONTEND_URL || "")
+  .split(",")
+  .map((url) => url.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+const isHttpsEnv = configuredOrigins.some((origin) => origin.startsWith("https://"));
+
 export const auth = betterAuth({
   database: mongodbAdapter(db, { client }),
   emailAndPassword: {
@@ -20,7 +27,17 @@ export const auth = betterAuth({
     minPasswordLength: 1
   },
   trustedOrigins: [
-    process.env.FRONTEND_URL || "http://localhost:5173",
+    ...configuredOrigins,
     "http://localhost:5173"
-  ]
+  ],
+  ...(isHttpsEnv
+    ? {
+        advanced: {
+          defaultCookieAttributes: {
+            sameSite: "none",
+            secure: true
+          }
+        }
+      }
+    : {})
 });
