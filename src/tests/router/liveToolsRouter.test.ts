@@ -144,12 +144,26 @@ describe('POST /api/live/tools/execute', () => {
     );
   });
 
+  it('returns 400 when userId or sessionId is missing', async () => {
+    const res = await request(app)
+      .post('/api/live/tools/execute')
+      .send({
+        name: 'fetch_plant_details',
+        args: {},
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('userId and sessionId are required');
+  });
+
   it('returns an unknown tool error payload for unrecognized tool names', async () => {
     const res = await request(app)
       .post('/api/live/tools/execute')
       .send({
         name: 'non_existent_tool',
         args: {},
+        userId: 'user-1',
+        sessionId: 'sess-1',
       });
 
     expect(res.status).toBe(200);

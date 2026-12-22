@@ -9,10 +9,15 @@ const router = Router();
 // Executes backend tools triggered by frontend GeminiLive wrapper
 router.post('/execute', async (req: Request, res: Response) => {
     try {
-        const { name, args, userId = 'default-user', sessionId = 'default-session' } = req.body;
+        const { name, args, userId, sessionId } = req.body;
 
-        const effectiveUserId = args?.userId || userId;
-        const effectiveSessionId = args?.sessionId || sessionId;
+        const effectiveUserId = (args?.userId || userId || '').trim();
+        const effectiveSessionId = (args?.sessionId || sessionId || '').trim();
+
+        if (!effectiveUserId || !effectiveSessionId) {
+            res.status(400).json({ error: 'userId and sessionId are required' });
+            return;
+        }
 
         let result: any = {};
 
